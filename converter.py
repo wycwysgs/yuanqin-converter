@@ -186,15 +186,35 @@ def validate(text, low):
     if active:
         raise ValueError('存在未松开的琴键。')
 
-def unused_path(folder, filename):
+def score_candidates(folder, filename):
+    """Yield sanitized names; only exclusive creation can reserve a name."""
     folder = Path(folder)
     base = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', filename).rstrip(' .') or '曲谱'
     # Prefix reserved Windows device names.
     if base.split('.')[0].upper() in {'CON','PRN','AUX','NUL', *[f'COM{i}' for i in range(1,10)], *[f'LPT{i}' for i in range(1,10)]}:
         base = '_'+base
-    candidate = folder/(base+'.gs2')
+    yield folder/(base+'.gs2')
     i = 2
-    while candidate.exists():
-        candidate = folder/f'{base}（{i}）.gs2'
+    while True:
+        yield folder/f'{base}（{i}）.gs2'
         i += 1
-    return candidate
+
+
+def unused_path(folder, filename):
+    """Suggest a name for callers; this does not reserve the path."""
+    return next(path for path in score_candidates(folder, filename) if not path.exists())
+
+
+def write_score(folder, filename, text, low=48, max_attempts=10000):
+    """Validate once, then exclusively create a unique score without overwriting."""
+    validate(text, low)
+    for index, path in enumerate(score_candidates(folder, filename)):
+        if index >= max_attempts:
+            raise ValueError('同名曲谱过多，请更换曲名或输出目录。')
+        try:
+            stream = path.open('x', encoding='utf-8', newline='\n')
+        except FileExistsError:
+            continue
+        with stream:
+            stream.write(text)
+        return path

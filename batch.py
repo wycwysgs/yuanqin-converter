@@ -5,7 +5,7 @@ from datetime import datetime
 import csv
 import math
 from uuid import uuid4
-from converter import load, arrange_notes, suggest, convert, unused_path, validate
+from converter import load, arrange_notes, suggest, convert, write_score
 from song_name import clean_title
 
 
@@ -52,10 +52,7 @@ def run_batch(jobs, folder, options, notify=lambda event: None):
             title = clean_title(job.title.strip() or job.path.stem)
             text, stats = convert(data, tracks, 48, shift, options.speed,
                                   options.no_drums, options.policy, title, options.arrangement)
-            path = unused_path(folder, title)
-            with path.open('x', encoding='utf-8', newline='\n') as f:
-                f.write(text)
-            validate(path.read_text(encoding='utf-8'), 48)
+            path = write_score(folder, title, text)
             paths = [str(path)]
             row = dict(源文件=str(job.path), 结果='成功', 输出=str(path),
                        移调=shift, 时长秒=round(stats['seconds'], 3), 音符=stats['output'],

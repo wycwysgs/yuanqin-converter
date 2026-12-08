@@ -1,4 +1,4 @@
-# 原琴工具箱 3.4.1 · MIDI 转换与游戏演奏
+# 原琴工具箱 3.4.2 · MIDI 转换与游戏演奏
 
 [![tests](https://github.com/wycwysgs/yuanqin-converter/actions/workflows/test.yml/badge.svg)](https://github.com/wycwysgs/yuanqin-converter/actions/workflows/test.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -7,7 +7,17 @@
 
 **[下载 Windows 版](https://github.com/wycwysgs/yuanqin-converter/releases/latest)** · [详细使用说明](docs/使用说明.txt)
 
-现提供 **[带曲谱完整版 ZIP](https://github.com/wycwysgs/yuanqin-converter/releases/download/v3.4.1/yuanqin-toolbox-with-scores-v3.4.1.zip)** 和 **[独立曲谱包](https://github.com/wycwysgs/yuanqin-converter/releases/download/v3.4.1/yuanqin-scores.zip)**。曲库含 33 个曲目条目，另保留 29 份历史版本，共 62 份不同内容的 GS2；解压完整版后双击程序即可选曲。查看 [全部曲谱与使用方式](scores/README.md)。
+现提供 **[带曲谱完整版 ZIP](https://github.com/wycwysgs/yuanqin-converter/releases/download/v3.4.2/yuanqin-toolbox-with-scores-v3.4.2.zip)** 和 **[独立曲谱包](https://github.com/wycwysgs/yuanqin-converter/releases/download/v3.4.1/yuanqin-scores.zip)**。曲库含 33 个曲目条目，另保留 29 份历史版本，共 62 份不同内容的 GS2；解压完整版后双击程序即可选曲。查看 [全部曲谱与使用方式](scores/README.md)。
+
+## 3.4.2 稳定性更新
+
+- 同名曲谱用独占创建并重试，避免多个任务争用文件名时转换失败。
+- 失效选曲不会中断其他设置的保存。
+- 普通演奏模式只启动一个实例；重复打开时唤回已有窗口。`--preview` 仍可独立打开。
+- 在创建窗口前声明 DPI 感知，恢复悬浮窗时按所在显示器工作区限制位置。
+- 日志优先保存到 `%LOCALAPPDATA%/YuanQinToolbox/logs/原琴运行日志.txt`，不可写时回退到临时目录。
+
+完整更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 3.4 版
 
@@ -65,6 +75,8 @@ python -m PyInstaller --noconfirm yuanqin.spec
 ```
 
 产物为 `dist/原琴转换器.exe`，含专属图标与 `requireAdministrator` 清单。
+
+下载页的 `SHA256SUMS.txt` 包含 EXE 与完整 ZIP 的 SHA-256，可在 PowerShell 用 `Get-FileHash .\yuanqin-converter.exe -Algorithm SHA256` 核对。当前发布版没有代码签名，校验值用于核对文件是否与发布资产一致，不代替发布者身份认证。
 
 ## 键位与原理
 

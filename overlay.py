@@ -201,9 +201,9 @@ class Overlay:
             self.notice.set('请等待转换完成并停止演奏，再重开程序。');return
         if process_elevated():return
         if getattr(sys,'frozen',False):
-            args=['--overlay'];executable=sys.executable
+            args=['--overlay','--relaunch'];executable=sys.executable
         else:
-            args=[str(Path(__file__).with_name('app.py')),'--overlay'];executable=sys.executable
+            args=[str(Path(__file__).with_name('app.py')),'--overlay','--relaunch'];executable=sys.executable
         shell=ctypes.WinDLL('shell32',use_last_error=True)
         shell.ShellExecuteW.argtypes=[ctypes.c_void_p,ctypes.c_wchar_p,ctypes.c_wchar_p,ctypes.c_wchar_p,ctypes.c_wchar_p,ctypes.c_int]
         shell.ShellExecuteW.restype=ctypes.c_void_p

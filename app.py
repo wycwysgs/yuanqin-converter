@@ -4,7 +4,6 @@ import sys
 import os
 import math
 import logging
-from logging.handlers import RotatingFileHandler
 import tkinter as tk
 from tkinter import ttk, messagebox
 from converter_ui import App as ConverterPane, DEFAULT_SCORE, POLICIES, ARRANGEMENTS
@@ -12,6 +11,8 @@ from player_ui import App as PlayerPane
 from overlay import Overlay
 from preferences import read_preferences, write_preferences, player_preferences, path_list
 from theme import setup, BG
+from runtime import SingleInstance, enable_high_dpi, configure_logging, fit_window_position, window_outer_size
+from version import __version__
 
 
 def application_dir():
@@ -60,7 +61,7 @@ class App:
         self.preferences = read_preferences(self.settings_path) if self.settings_path else {}
         self.save_timer = None
         self.loading_library = load_library
-        root.title('原琴工具箱 3.4.1 · 转换与演奏')
+        root.title(f'原琴工具箱 {__version__} · 转换与演奏')
         height = min(900, max(640, root.winfo_screenheight() - 100))
         root.geometry(f'1060x{height}')
         root.minsize(920, 640)
@@ -147,9 +148,17 @@ class App:
         if isinstance(self.preferences.get('switch_after'), bool): self.switch_after.set(self.preferences['switch_after'])
         position = self.preferences.get('overlay_position')
         if isinstance(position, list) and len(position) == 2 and all(type(v) is int for v in position):
-            x = min(max(0, position[0]), max(0, self.root.winfo_screenwidth()-420))
-            y = min(max(0, position[1]), max(0, self.root.winfo_screenheight()-200))
-            self.overlay.window.geometry(f'+{x}+{y}')
+            self.overlay.window.update_idletasks()
+            window = self.overlay.window
+            x, y = fit_window_position(*position, *window_outer_size(window),
+                                       (0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight()))
+            # Tk's negative geometry syntax means distance from the right/bottom,
+            # so use absolute window-manager placement for monitors left of primary.
+            if x < 0 or y < 0:
+                from runtime import place_window
+                place_window(window, x, y)
+            else:
+                window.geometry(f'+{x}+{y}')
 
     def overlay_moved(self, event):
         if event.widget == self.overlay.window: self.schedule_save()
@@ -167,10 +176,11 @@ class App:
             player = player_preferences({name.split('.', 1)[1]: value for name, value in values.items() if name.startswith('player.')})
             converter = {name.split('.', 1)[1]: value for name, value in values.items() if name.startswith('converter.')}
             selected = self.player.list.selection()
+            selected_path = self.player.paths.get(selected[0]) if selected else None
             state = dict(schema=1, player=player, converter=converter, switch_after=self.switch_after.get(),
                          paths=[str(path.resolve()) for path in self.player.paths.values()],
                          folders=sorted(self.player.folders),
-                         selected=str(self.player.paths[selected[0]].resolve()) if selected else None,
+                         selected=str(selected_path.resolve()) if selected_path else None,
                          overlay_position=[self.overlay.window.winfo_x(), self.overlay.window.winfo_y()])
             write_preferences(self.settings_path, state)
         except (OSError, ValueError, tk.TclError) as exc:
@@ -196,21 +206,45 @@ class App:
         self.player.close()
 
 
-if __name__ == '__main__':
+def main():
+    preview = '--preview' in sys.argv
+    dpi = enable_high_dpi()
+    guard = None if preview else SingleInstance()
+    if guard:
+        try:
+            acquired = guard.acquire()
+            if not acquired and '--relaunch' in sys.argv:
+                import time
+                deadline = time.monotonic()+3
+                while not acquired and time.monotonic() < deadline:
+                    time.sleep(.05)
+                    acquired = guard.acquire()
+            if not acquired:
+                if not guard.activate_existing():
+                    import ctypes
+                    ctypes.windll.user32.MessageBoxW(None, '原琴工具箱已在运行，请检查任务栏或稍后重试。', '原琴工具箱', 0x40)
+                return 0
+        except OSError as exc:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, f'无法检查已有实例，请关闭其他权限级别的原琴工具箱后重试。\n{exc}', '原琴工具箱', 0x10)
+            return 1
     try:
-        log = logging.getLogger('yuanqin');log.setLevel(logging.INFO)
-        handler = RotatingFileHandler(application_dir()/'原琴运行日志.txt',maxBytes=1_000_000,backupCount=1,encoding='utf-8')
-        handler.setFormatter(logging.Formatter('%(asctime)s %(levelname)s %(message)s'))
-        log.addHandler(handler)
-        log.info('start version=3.4.1 preview=%s', '--preview' in sys.argv)
-    except OSError: pass
+        return run(preview, guard, dpi)
+    finally:
+        if guard: guard.close()
+
+
+def run(preview, guard, dpi):
+    log_path = configure_logging()
+    log = logging.getLogger('yuanqin')
+    log.info('start version=%s preview=%s dpi=%s log=%s', __version__, preview, dpi, log_path)
     root = tk.Tk()
     def report_callback(exc,value,trace):
         logging.getLogger('yuanqin').error('window callback error',exc_info=(exc,value,trace))
         messagebox.showerror('窗口错误',str(value))
     root.report_callback_exception=report_callback
-    preview = '--preview' in sys.argv
     app = App(root, register_hotkeys=not preview)
+    if guard: guard.mark_window(root)
     if '--play' in sys.argv: app.tabs.select(app.play_page)
     if '--main' not in sys.argv:
         def floating_start():
@@ -218,3 +252,8 @@ if __name__ == '__main__':
             root.withdraw()
         root.after(300,floating_start)
     root.mainloop()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
