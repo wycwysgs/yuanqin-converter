@@ -11,7 +11,7 @@ from audition import Audition
 from song_name import clean_title, source_rank
 from engine import Player, Settings
 from wininput import Keyboard, Hotkeys, HOTKEY_CHOICES, foreground_game, modifiers_held, preflight
-from theme import setup, card, surface
+from theme import setup, card, surface, px
 
 DEFAULT_SCORE = Path('C:/Program Files/BetterGI/User/JsScript/YuanQinAssistant/assets/score')
 ACTIVE = {'countdown', 'playing', 'paused'}
@@ -42,80 +42,190 @@ class App:
             root.protocol('WM_DELETE_WINDOW', self.close)
         setup(root)
         frame = ttk.Frame(parent if parent is not None else root, padding=(2, 6, 8, 12)); frame.pack(fill='both', expand=True)
-        heading = ttk.Frame(frame); heading.pack(fill='x', pady=(0, 14))
-        ttk.Label(heading, text='今天想弹哪一首？', style='Title.TLabel').pack(side='left')
-        ttk.Label(heading, text='原神 · 乐器演奏', style='Badge.TLabel').pack(side='right', pady=4)
-        library_card = card(frame, '我的曲库'); library_card.pack(fill='both', expand=True, pady=(0, 12))
-        toolbar = ttk.Frame(library_card); toolbar.pack(fill='x')
+        frame.columnconfigure(0, weight=56, uniform='pane')
+        frame.columnconfigure(1, weight=44, uniform='pane')
+        frame.rowconfigure(0, weight=1)
+        library_card = card(frame)
+        library_card.grid(row=0, column=0, sticky='nsew', padx=(0, 12))
+        sidebar = ttk.Frame(frame)
+        sidebar.grid(row=0, column=1, sticky='nsew')
+        toolbar = ttk.Frame(library_card)
+        toolbar.pack(fill='x')
+        self.count = tk.StringVar(value='0 首')
+        ttk.Label(toolbar, text='我的曲库', style='CardTitle.TLabel').pack(side='left')
+        ttk.Label(toolbar, textvariable=self.count, style='Muted.TLabel').pack(side='left', padx=10)
         self.edit_buttons = []
-        for text, command in [('添加曲谱…', self.open), ('添加文件夹…', self.folder),
-                              ('读取助手曲谱', self.library), ('移除选中', self.remove), ('清空', self.clear)]:
-            button = ttk.Button(toolbar, text=text, command=command, style='Primary.TButton' if not self.edit_buttons else 'TButton')
-            button.pack(side='left', padx=(0, 7)); self.edit_buttons.append(button)
-        box = ttk.Frame(library_card); box.pack(fill='both', expand=True, pady=10)
-        self.list = ttk.Treeview(box, columns=('name', 'length'), show='headings', height=7, selectmode='browse')
-        self.list.heading('name', text='曲谱（点击选择一首）'); self.list.heading('length', text='时长 / 状态')
-        self.list.column('name', width=670); self.list.column('length', width=130, stretch=False)
+
+        def action(parent, text, command, style='Small.TButton'):
+            button = ttk.Button(parent, text=text, command=command, style=style)
+            button.pack(side='left', padx=(0, 6))
+            self.edit_buttons.append(button)
+            return button
+
+        actions = ttk.Frame(toolbar)
+        actions.pack(side='right')
+        action(actions, '＋ 添加曲谱', self.open, 'Primary.TButton')
+        action(actions, '添加文件夹', self.folder)
+        self.preview_id = None
+        self.search = tk.StringVar()
+        row = ttk.Frame(library_card)
+        row.pack(fill='x', pady=12)
+        self.search_entry = self.search_bar(row)
+        box = ttk.Frame(library_card)
+        box.pack(fill='both', expand=True)
+        self.list = ttk.Treeview(box, columns=('name', 'length'), show='headings', height=6, selectmode='browse')
+        self.list.heading('name', text='曲名', anchor='w')
+        self.list.heading('length', text='时长')
+        self.list.column('name', width=150, minwidth=70)
+        self.list.column('length', width=px(root, 90), stretch=False, anchor='center')
+        scroll = ttk.Scrollbar(box, command=self.list.yview)
+        scroll.pack(side='right', fill='y')
         self.list.pack(side='left', fill='both', expand=True)
-        scroll = ttk.Scrollbar(box, command=self.list.yview); scroll.pack(side='right', fill='y')
         self.list.configure(yscrollcommand=scroll.set)
         self.list.bind('<<TreeviewSelect>>', self.preview)
-        self.info = tk.StringVar(value='添加或读取曲谱后，先在原神中打开乐器演奏界面。')
-        ttk.Label(library_card, textvariable=self.info, style='Muted.TLabel', wraplength=810).pack(anchor='w')
-        settings_card = card(frame, '演奏设置'); settings_card.pack(fill='x', pady=(0, 12))
-        row = ttk.Frame(settings_card); row.pack(fill='x', pady=(0, 8))
+        self.list.bind('<Double-Button-1>', self.double_click)
+        self.list.bind('<Return>', lambda _: self.listen())
+        self.list.bind('<Button-1>', lambda _: 'break' if self.active else None)
+        self.list.bind('<KeyPress>', lambda _: 'break' if self.active else None)
+        self.search.trace_add('write', self.filter_library)
+        self.empty = ttk.Label(box, style='Muted.TLabel')
+        row = ttk.Frame(library_card)
+        row.pack(fill='x', pady=(12, 0))
+        action(row, '读取助手曲谱', self.library)
+        action(row, '打开目录', self.open_folder)
+        action(row, '移除选中', self.remove)
+        action(row, '清空列表', self.clear)
+        ttk.Label(library_card, text='双击曲名试听前 20 秒。移除和清空只影响列表。', style='Muted.TLabel').pack(anchor='w', pady=(8, 0))
+
+        controls = card(sidebar)
+        controls.pack(fill='x')
+        row = ttk.Frame(controls)
+        row.pack(fill='x')
+        ttk.Label(row, text='当前曲目', style='CardHeading.TLabel').pack(side='left')
+        self.position = tk.StringVar(value='00:00 / 00:00')
+        ttk.Label(row, textvariable=self.position, style='Time.TLabel').pack(side='right')
+        self.song = tk.StringVar(value='请选择曲谱')
+        ttk.Label(controls, textvariable=self.song, width=1, style='Track.TLabel').pack(fill='x', pady=(6, 2))
+        self.info = tk.StringVar()
+        ttk.Label(controls, textvariable=self.info, style='Muted.TLabel', wraplength=px(root, 300)).pack(anchor='w')
+        self.progress = ttk.Progressbar(controls, mode='determinate')
+        self.progress.pack(fill='x', pady=12)
+        row = ttk.Frame(controls)
+        row.pack(fill='x', pady=(0, 10))
+        action(row, '上一首', lambda: self.step(-1))
+        self.play_button = ttk.Button(row, text='准备演奏', style='Primary.TButton', command=self.toggle)
+        self.play_button.pack(side='left', expand=True, fill='x', padx=(0, 6))
+        action(row, '下一首', lambda: self.step(1))
+        ttk.Button(row, text='停止', style='Danger.TButton', command=self.stop).pack(side='right')
+        row = ttk.Frame(controls)
+        row.pack(fill='x')
+        self.listen_button = action(row, '试听前20秒', self.listen)
+        action(row, '停止试听', self.stop_listen)
+        self.three_rows = tk.BooleanVar(value=True)
+        self.mode_button = ttk.Checkbutton(row, text='三排模式', variable=self.three_rows, command=self.preview)
+        self.mode_button.pack(side='right')
+        self.status = tk.StringVar(value='等待选择曲谱')
+        ttk.Label(controls, textvariable=self.status, wraplength=px(root, 306), style='Muted.TLabel').pack(anchor='w', pady=(10, 0))
+
+        settings_card = card(sidebar, '演奏设置')
+        settings_card.pack(fill='x', pady=12)
+        row = ttk.Frame(settings_card)
+        row.pack(fill='x')
         self.speed, self.countdown, self.gap = tk.StringVar(value='1.0'), tk.StringVar(value='3'), tk.StringVar(value='2')
         self.inputs = []
-        for text, variable, start, end, increment in [('速度倍率', self.speed, 0.25, 4, 0.05),
-                ('开始倒计时（秒）', self.countdown, 1, 15, 1), ('连播间隔（秒）', self.gap, 0, 30, 1)]:
-            ttk.Label(row, text=text).pack(side='left', padx=(0, 6))
+        for i, (text, variable, start, end, increment) in enumerate([
+                ('速度倍率', self.speed, 0.25, 4, 0.05), ('倒计时 / 秒', self.countdown, 1, 15, 1),
+                ('间隔 / 秒', self.gap, 0, 30, 1)]):
+            row.columnconfigure(i, weight=1, uniform='value')
+            ttk.Label(row, text=text, style='Muted.TLabel').grid(row=0, column=i, sticky='w')
             widget = ttk.Spinbox(row, from_=start, to=end, increment=increment, textvariable=variable, width=5)
-            widget.pack(side='left', padx=(0, 18)); self.inputs.append(widget)
+            widget.grid(row=1, column=i, sticky='ew', padx=(0, 8), pady=4)
+            self.inputs.append(widget)
         self.continuous = tk.BooleanVar(value=False)
-        mode_row = ttk.Frame(settings_card); mode_row.pack(fill='x')
-        self.continuous_button = ttk.Checkbutton(mode_row, text='连播曲库中的全部歌曲', variable=self.continuous)
-        self.continuous_button.pack(anchor='w')
-        self.three_rows = tk.BooleanVar(value=True)
-        self.mode_button = ttk.Checkbutton(mode_row, text='三排模式（不勾选为两排）',
-                                          variable=self.three_rows, command=self.preview)
-        self.continuous_button.pack_configure(side='left')
-        self.mode_button.pack(side='left', padx=28)
-        row = ttk.Frame(settings_card); row.pack(fill='x', pady=(10, 6))
+        self.continuous_button = ttk.Checkbutton(settings_card, text='从选中曲目开始连播当前列表', variable=self.continuous)
+        self.continuous_button.pack(anchor='w', pady=(2, 8))
+        ttk.Separator(settings_card).pack(fill='x', pady=(2, 8))
+        row = ttk.Frame(settings_card)
+        row.pack(fill='x')
         self.play_key, self.stop_key = tk.StringVar(value='F8'), tk.StringVar(value='F9')
         self.hotkey_inputs = []
-        for text, variable in [('开始 / 暂停', self.play_key), ('立即停止', self.stop_key)]:
-            ttk.Label(row, text=text).pack(side='left', padx=(0, 6))
-            widget = ttk.Combobox(row, textvariable=variable, values=HOTKEY_CHOICES, state='readonly', width=5)
-            widget.pack(side='left', padx=(0, 14)); self.hotkey_inputs.append(widget)
-        self.apply_button = ttk.Button(row, text='应用快捷键', command=self.apply_hotkeys)
+        for text, variable in [('开始 / 暂停', self.play_key), ('停止', self.stop_key)]:
+            ttk.Label(row, text=text, style='Muted.TLabel').pack(side='left', padx=(0, 5))
+            widget = ttk.Combobox(row, textvariable=variable, values=HOTKEY_CHOICES, state='readonly', width=4)
+            widget.pack(side='left', padx=(0, 8))
+            self.hotkey_inputs.append(widget)
+        self.apply_button = ttk.Button(row, text='应用', style='Small.TButton', command=self.apply_hotkeys)
         self.apply_button.pack(side='left')
         self.hotkey_text = tk.StringVar(value='正在注册快捷键…')
-        ttk.Label(settings_card, textvariable=self.hotkey_text, style='Muted.TLabel', wraplength=810).pack(anchor='w')
-        controls = card(frame); controls.pack(fill='x', before=settings_card, pady=(0, 12))
-        row = ttk.Frame(controls); row.pack(fill='x', pady=(0, 10))
-        self.play_button = ttk.Button(row, text='准备演奏 / 暂停', style='Primary.TButton', command=self.toggle)
-        self.play_button.pack(side='left', ipadx=12)
-        ttk.Button(row, text='停止', style='Danger.TButton', command=self.stop).pack(side='left', padx=10)
-        ttk.Button(row, text='打开曲谱目录', style='Small.TButton', command=self.open_folder).pack(side='right')
-        self.listen_button = ttk.Button(row, text='试听前20秒', command=self.listen)
-        self.listen_button.pack(side='left', padx=(4, 6))
-        ttk.Button(row, text='停止试听', command=self.stop_listen).pack(side='left')
-        self.test_button = ttk.Button(settings_card, text='测试琴键 A', style='Small.TButton', command=self.test_key)
-        self.test_button.pack(anchor='e', pady=(4, 0))
-        self.status = tk.StringVar(value='等待选择曲谱')
-        ttk.Label(controls, textvariable=self.status, wraplength=810).pack(anchor='w')
-        self.progress = ttk.Progressbar(controls, mode='determinate'); self.progress.pack(fill='x', pady=8)
-        self.position = tk.StringVar(value='00:00 / 00:00')
-        ttk.Label(controls, textvariable=self.position, style='Muted.TLabel', font=('Consolas', 10)).pack(anchor='w')
-        ttk.Label(frame, text='切出游戏或按住 Ctrl / Alt / Shift 等修饰键会自动暂停；切回游戏后按开始键继续。\n'
-                  '程序只检查原神是否在前台，不能判断是否已打开乐器界面；开始前请关闭聊天框。',
-                  style='Muted.TLabel', wraplength=810).pack(anchor='w', pady=(12, 0))
-        for panel in (library_card, settings_card, controls): surface(panel)
+        ttk.Label(settings_card, textvariable=self.hotkey_text, style='Muted.TLabel', wraplength=px(root, 300)).pack(anchor='w', pady=(6, 0))
+        self.test_button = ttk.Button(sidebar, text='测试琴键 A', style='Small.TButton', command=self.test_key)
+        self.test_button.pack(anchor='w')
+        ttk.Label(sidebar, text='演奏前先打开乐器并关闭聊天框。切出游戏会暂停。取消“三排模式”即可使用两排。',
+                  style='Muted.TLabel', wraplength=px(root, 310), font=('Microsoft YaHei UI', 9)).pack(anchor='w', pady=8)
+        for panel in (library_card, settings_card, controls):
+            surface(panel)
+        self.filter_library()
         if initial:
             for name in ('speed', 'countdown', 'gap', 'continuous', 'three_rows', 'play_key', 'stop_key'):
                 if name in initial: getattr(self, name).set(initial[name])
         if register_hotkeys: self.apply_hotkeys()
         self.poll_timer = root.after(40, self.poll)
+
+    def search_bar(self, row):
+        ttk.Label(row, text='搜索曲名', style='Muted.TLabel').pack(side='left', padx=(0, 8))
+        entry = ttk.Entry(row, textvariable=self.search, width=8)
+        entry.pack(side='left', fill='x', expand=True)
+        entry.bind('<Escape>', lambda _: self.search.set(''))
+        entry.bind('<Return>', lambda _: self.listen())
+        clear = ttk.Button(row, text='清除', style='Small.TButton', command=lambda: self.search.set(''))
+        clear.pack(side='right', padx=(6, 0))
+        self.edit_buttons.extend([entry, clear])
+        return entry
+
+    def double_click(self, event):
+        if self.list.identify_row(event.y) and not self.active:
+            self.listen()
+
+    def choose(self, iid):
+        if self.active or iid not in self.paths: return
+        if self.list.selection() != (iid,):
+            self.list.selection_set(iid)
+        self.list.focus(iid)
+        self.list.see(iid)
+        self.preview()
+
+    def step(self, direction):
+        ids = self.list.get_children()
+        if self.active or not ids: return
+        selected = self.list.selection()
+        index = ids.index(selected[0]) if selected and selected[0] in ids else (-1 if direction > 0 else 0)
+        self.choose(ids[(index + direction) % len(ids)])
+
+    def filter_library(self, *args):
+        if self.active: return
+        query = self.search.get().strip().casefold()
+        ids = [iid for iid in self.paths if query in self.song_name(iid).casefold()]
+        selected = self.list.selection()
+        if selected and selected[0] not in ids:
+            self.list.selection_remove(*selected)
+        self.list.set_children('', *ids)
+        self.count.set(f'{len(ids)} / {len(self.paths)} 首' if query else f'{len(ids)} 首')
+        if ids:
+            self.empty.place_forget()
+            self.choose(selected[0] if selected and selected[0] in ids else ids[0])
+        else:
+            self.empty.configure(text='没有匹配的曲名' if query else '添加 GS2 曲谱或转换 MIDI 开始')
+            self.empty.place(relx=.5, rely=.55, anchor='center')
+            self.preview()
+
+    def playlist(self):
+        selected = self.list.selection()
+        if not selected: return []
+        ids = list(self.list.get_children())
+        if selected[0] not in ids: return []
+        if not self.continuous.get(): return [selected[0]]
+        start = ids.index(selected[0])
+        return ids[start:] + ids[:start]
 
     def apply_hotkeys(self):
         if self.active: return
@@ -150,7 +260,10 @@ class App:
             self.list.insert('', 'end', iid=iid, values=(name, '未读取'))
             added.append(iid)
         if added:
-            self.list.selection_set(added[0]); self.list.focus(added[0]); self.list.see(added[0])
+            self.search.set('')
+            self.choose(added[0])
+        else:
+            self.filter_library()
         self.status.set(f'共 {len(self.paths)} 首曲谱')
         self.preview()
         self.library_changed()
@@ -196,13 +309,28 @@ class App:
     def preview(self, event=None):
         if self.active: return
         selected = self.list.selection()
-        if not selected: return
+        current = selected[0] if selected else None
+        if self.preview_id != current:
+            if self.audition.thread and self.audition.thread.is_alive():
+                self.stop_listen()
+            self.preview_id = current
+        if not selected or selected[0] not in self.paths:
+            self.song.set('没有匹配的曲名' if self.search.get().strip() else '请选择曲谱')
+            self.info.set('')
+            self.progress.configure(value=0)
+            self.position.set('00:00 / 00:00')
+            return
+        self.song.set(self.song_name(selected[0]))
         try:
             score = self.playback_score(selected[0])
+            self.progress.configure(value=0)
+            self.position.set('00:00 / ' + clock(score.seconds))
             warning = f' · 略过{score.skipped}个无法映射的音符' if score.skipped else ''
             mode = '三排模式' if self.three_rows.get() else '两排模式'
-            self.info.set(f'{score.title[:50]} · {clock(score.seconds)} · {score.notes} 个琴键音符 · {mode}' + warning)
+            self.info.set(f'{score.notes} 个琴键音符 · {mode}' + warning)
         except Exception as exc:
+            self.progress.configure(value=0)
+            self.position.set('00:00 / 00:00')
             self.list.set(selected[0], 'length', '读取失败')
             self.info.set('无法读取：' + str(exc))
 
@@ -210,17 +338,17 @@ class App:
         if self.active: return
         for iid in self.list.selection():
             self.paths.pop(iid, None); self.cache.pop(iid, None); self.list.delete(iid)
-        self.info.set('点击一首曲谱后，按开始快捷键演奏。')
+        self.filter_library()
         self.status.set(f'共 {len(self.paths)} 首曲谱')
         self.library_changed()
 
     def clear(self):
         if self.active: return
-        for iid in self.list.get_children(): self.list.delete(iid)
+        for iid in self.paths: self.list.delete(iid)
         self.paths.clear(); self.cache.clear()
         self.folders.clear()
-        self.info.set('添加或读取曲谱后，先在原神中打开乐器演奏界面。')
-        self.status.set('已清空列表')
+        self.search.set('')
+        self.status.set('已清空列表，原文件已保留。')
         self.library_changed()
 
     def listen(self):
@@ -269,10 +397,11 @@ class App:
 
     def set_active(self, value):
         self.active = value
-        for widget in self.edit_buttons + self.inputs + [self.continuous_button, self.mode_button, self.apply_button, self.listen_button, self.test_button]:
+        for widget in self.edit_buttons + self.inputs + [self.continuous_button, self.mode_button, self.apply_button, self.test_button]:
             widget.configure(state='disabled' if value else 'normal')
         for widget in self.hotkey_inputs: widget.configure(state='disabled' if value else 'readonly')
-        self.play_button.configure(text='开始 / 暂停' if value else '准备演奏 / 暂停')
+        self.play_button.configure(text='暂停 / 继续' if value else '准备演奏')
+        if self.preview_mode: self.apply_button.configure(state='disabled')
 
     def toggle(self, allow_button=False):
         if self.preview_mode:
@@ -288,7 +417,7 @@ class App:
             if target:
                 issue = preflight(target)
                 if issue: raise ValueError(issue)
-            ids = list(self.paths) if self.continuous.get() else list(self.list.selection())
+            ids = self.playlist()
             if not ids: raise ValueError('请先添加并选择曲谱。')
             speed, countdown, gap = float(self.speed.get()), float(self.countdown.get()), float(self.gap.get())
             if not math.isfinite(speed) or not 0.25 <= speed <= 4: raise ValueError('速度倍率应为0.25–4。')
@@ -333,6 +462,7 @@ class App:
                     if event['index'] < len(self.run_ids):
                         self.list.selection_set(self.run_ids[event['index']])
                         self.list.see(self.run_ids[event['index']])
+                        self.song.set(self.song_name(self.run_ids[event['index']]))
                     self.info.set('当前演奏：' + event['title'])
                     self.progress.configure(maximum=max(event['seconds'], .01), value=0)
                 elif kind == 'progress':

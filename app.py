@@ -10,8 +10,8 @@ from converter_ui import App as ConverterPane, DEFAULT_SCORE, POLICIES, ARRANGEM
 from player_ui import App as PlayerPane
 from overlay import Overlay
 from preferences import read_preferences, write_preferences, player_preferences, path_list
-from theme import setup, BG
-from runtime import SingleInstance, enable_high_dpi, configure_logging, fit_window_position, window_outer_size
+from theme import setup, BG, px
+from runtime import SingleInstance, enable_high_dpi, configure_logging
 from version import __version__
 
 
@@ -62,22 +62,24 @@ class App:
         self.save_timer = None
         self.loading_library = load_library
         root.title(f'原琴工具箱 {__version__} · 转换与演奏')
-        height = min(900, max(640, root.winfo_screenheight() - 100))
-        root.geometry(f'1060x{height}')
-        root.minsize(920, 640)
         setup(root)
-        header = ttk.Frame(root, padding=(26, 20, 26, 16)); header.pack(fill='x')
-        brand = ttk.Frame(header); brand.pack(side='left')
-        ttk.Label(brand, text='原琴工具箱', style='Brand.TLabel').pack(anchor='w')
-        ttk.Label(brand, text='让喜欢的旋律，在提瓦特响起。', style='Muted.TLabel').pack(anchor='w', pady=(4, 0))
+        width = min(px(root, 1060), root.winfo_screenwidth() - 32)
+        height = min(px(root, 790), root.winfo_screenheight() - px(root, 100))
+        root.geometry(f'{width}x{height}')
+        root.minsize(min(width, px(root, 850)), min(height, px(root, 555)))
+        header = ttk.Frame(root, padding=(24, 16, 24, 14))
+        header.pack(fill='x')
+        ttk.Label(header, image=root._brand_icon).pack(side='left', padx=(0, 12))
+        ttk.Label(header, text='原琴工具箱', style='Brand.TLabel').pack(side='left')
+        ttk.Label(header, text='v' + __version__, style='Badge.TLabel').pack(side='left', padx=12)
         self.switch_after = tk.BooleanVar(value=True)
-        ttk.Button(header, text='打开游戏悬浮窗  ↗', style='Primary.TButton', command=lambda:self.overlay.show()).pack(side='right')
+        ttk.Button(header, text='游戏悬浮窗  ↗', style='Primary.TButton', command=lambda:self.overlay.show()).pack(side='right')
         ttk.Checkbutton(header, text='转换后进入演奏页', variable=self.switch_after).pack(side='right', padx=18)
         self.tabs = ttk.Notebook(root); self.tabs.pack(fill='both', expand=True, padx=22, pady=(0, 18))
         self.convert_page = ScrollPage(self.tabs)
         self.play_page = ScrollPage(self.tabs)
-        self.tabs.add(self.convert_page, text='01   MIDI 转换')
-        self.tabs.add(self.play_page, text='02   曲库与演奏')
+        self.tabs.add(self.convert_page, text='MIDI 转换')
+        self.tabs.add(self.play_page, text='曲库与演奏')
         self.converter = ConverterPane(root, parent=self.convert_page.content,
             on_complete=self.converted, can_convert=self.can_convert,
             local_folder=application_dir()/'曲谱')
@@ -88,7 +90,8 @@ class App:
         if not register_hotkeys:
             self.player.hotkey_text.set('预览模式：未启用快捷键和演奏。')
             self.player.apply_button.configure(state='disabled')
-        self.overlay = Overlay(self,start_hidden=True)
+        self.overlay = Overlay(self, start_hidden=True)
+        self.root.bind('<Control-f>', self.focus_search)
         self.restore_preferences()
         self.player.library_changed = self.schedule_save
         for variable in self.preference_variables().values(): variable.trace_add('write', self.schedule_save)
@@ -96,6 +99,12 @@ class App:
         self.overlay.window.bind('<Configure>', self.overlay_moved, add='+')
         root.protocol('WM_DELETE_WINDOW', self.close)
         if load_library: root.after(150, self.load_existing)
+
+    def focus_search(self, event=None):
+        self.tabs.select(self.play_page)
+        self.player.search_entry.focus_set()
+        self.player.search_entry.selection_range(0, 'end')
+        return 'break'
 
     def can_convert(self):
         return not self.player.active
@@ -124,7 +133,8 @@ class App:
         self.schedule_save()
 
     def preference_variables(self):
-        values = {'switch_after': self.switch_after}
+        values = {'switch_after': self.switch_after, 'opacity': self.overlay.opacity,
+                  'compact': self.overlay.compact}
         for name in ('speed', 'countdown', 'gap', 'continuous', 'three_rows', 'play_key', 'stop_key'):
             values['player.' + name] = getattr(self.player, name)
         for name in ('speed', 'policy', 'drums', 'auto_shift', 'arrangement', 'score_dir'):
@@ -146,19 +156,6 @@ class App:
         except (TypeError, ValueError): pass
         self.converter.shift_mode()
         if isinstance(self.preferences.get('switch_after'), bool): self.switch_after.set(self.preferences['switch_after'])
-        position = self.preferences.get('overlay_position')
-        if isinstance(position, list) and len(position) == 2 and all(type(v) is int for v in position):
-            self.overlay.window.update_idletasks()
-            window = self.overlay.window
-            x, y = fit_window_position(*position, *window_outer_size(window),
-                                       (0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight()))
-            # Tk's negative geometry syntax means distance from the right/bottom,
-            # so use absolute window-manager placement for monitors left of primary.
-            if x < 0 or y < 0:
-                from runtime import place_window
-                place_window(window, x, y)
-            else:
-                window.geometry(f'+{x}+{y}')
 
     def overlay_moved(self, event):
         if event.widget == self.overlay.window: self.schedule_save()
@@ -178,6 +175,7 @@ class App:
             selected = self.player.list.selection()
             selected_path = self.player.paths.get(selected[0]) if selected else None
             state = dict(schema=1, player=player, converter=converter, switch_after=self.switch_after.get(),
+                         opacity=values['opacity'], compact=values['compact'],
                          paths=[str(path.resolve()) for path in self.player.paths.values()],
                          folders=sorted(self.player.folders),
                          selected=str(selected_path.resolve()) if selected_path else None,

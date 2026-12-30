@@ -30,19 +30,17 @@ class App:
         setup(root)
         frame = ttk.Frame(parent if parent is not None else root, padding=(2, 6, 8, 12))
         frame.pack(fill='both', expand=True)
-        heading = ttk.Frame(frame); heading.pack(fill='x', pady=(0, 14))
-        ttk.Label(heading, text='把旋律带进游戏', style='Title.TLabel').pack(side='left')
-        ttk.Label(heading, text='MIDI  →  GS2', style='Badge.TLabel').pack(side='right', pady=4)
-        queue_card = card(frame, '转换队列'); queue_card.pack(fill='both', expand=True, pady=(0, 12))
+        queue_card = card(frame); queue_card.pack(fill='both', expand=True, pady=(0, 12))
         toolbar = ttk.Frame(queue_card); toolbar.pack(fill='x')
+        ttk.Label(toolbar, text='转换队列', style='CardTitle.TLabel').pack(side='left', padx=(0, 16))
         self.edit_buttons = []
-        for text, command in [('添加 MIDI（可多选）…', self.open), ('添加文件夹…', self.add_folder),
-                              ('移除选中', self.remove), ('清空', self.clear)]:
+        for text, command in [('＋ 添加 MIDI', self.open), ('添加文件夹…', self.add_folder),
+                              ('移除选中', self.remove), ('清空队列', self.clear)]:
             button = ttk.Button(toolbar, text=text, command=command, style='Primary.TButton' if not self.edit_buttons else 'TButton')
             button.pack(side='left', padx=(0, 8)); self.edit_buttons.append(button)
         self.count = ttk.Label(toolbar, text='0 首'); self.count.pack(side='right')
         box = ttk.Frame(queue_card); box.pack(fill='both', expand=True, pady=(10, 8))
-        self.filelist = ttk.Treeview(box, columns=('name', 'status'), show='headings', height=4,
+        self.filelist = ttk.Treeview(box, columns=('name', 'status'), show='headings', height=5,
                                      selectmode='extended')
         self.filelist.heading('name', text='歌曲 / MIDI 文件')
         self.filelist.heading('status', text='转换状态')
@@ -53,7 +51,7 @@ class App:
         self.filelist.bind('<<TreeviewSelect>>', self.preview)
         self.info = ttk.Label(queue_card, text='添加 MIDI 或文件夹开始转换；Ctrl / Shift 可多选。', style='Muted.TLabel', wraplength=810)
         self.info.pack(anchor='w')
-        detail_card = card(frame, '歌曲与转换设置'); detail_card.pack(fill='x', pady=(0, 12))
+        self.detail_card = detail_card = card(frame, '轨道与编曲')
         ttk.Label(detail_card, text='当前歌曲轨道 · 默认全选有音符的轨道，Ctrl / Shift 可多选', style='Muted.TLabel').pack(anchor='w', pady=(0, 6))
         box = ttk.Frame(detail_card); box.pack(fill='x')
         self.tracklist = tk.Listbox(box, height=3, selectmode='extended', exportselection=False,
@@ -93,7 +91,10 @@ class App:
         ttk.Checkbutton(row, text='每首自动推荐移调', variable=self.auto_shift, command=self.shift_mode).pack(side='left')
         ttk.Checkbutton(row, text='去除鼓轨（MIDI 通道10）', variable=self.drums).pack(side='left', padx=20)
         self.shift_mode()
-        export_card = card(frame, '导出曲谱'); export_card.pack(fill='x', before=detail_card, pady=(0, 12))
+        export_card = card(frame)
+        export_card.pack(fill='x', pady=(0, 12))
+        ttk.Label(export_card, text='导出曲谱', style='CardHeading.TLabel').pack(anchor='w')
+        ttk.Label(export_card, text='“转换并加入曲库”会保存到程序旁的“曲谱”文件夹。只有安装到助手时才使用下方目录。', style='Muted.TLabel').pack(anchor='w', pady=(4, 10))
         row = ttk.Frame(export_card); row.pack(fill='x', pady=(0, 10))
         ttk.Label(row, text='助手目录').pack(side='left')
         self.score_dir = tk.StringVar(value=DEFAULT_SCORE)
@@ -110,8 +111,11 @@ class App:
         self.install_button = ttk.Button(row, text='批量安装到助手', command=lambda: self.export(True))
         self.install_button.pack(side='left', padx=10)
         ttk.Button(row, text='打开输出目录', command=self.open_output).pack(side='left')
+        self.options_button = ttk.Button(row, text='轨道与编曲  ＋', style='Compact.TButton', command=self.toggle_options)
+        self.options_button.pack(side='right')
         self.status = tk.StringVar(value='等待添加 MIDI 文件')
-        ttk.Label(frame, textvariable=self.status, style='Accent.TLabel').pack(anchor='w')
+        self.status_label = ttk.Label(frame, textvariable=self.status, style='Accent.TLabel')
+        self.status_label.pack(anchor='w')
         self.progress = ttk.Progressbar(frame, mode='determinate'); self.progress.pack(fill='x', pady=5)
         self.log = tk.Text(frame, height=4, wrap='word', font=('Microsoft YaHei UI', 9),
                            state='disabled', background=FIELD, foreground=MUTED, insertbackground=TEXT,
@@ -120,6 +124,14 @@ class App:
         for panel in (queue_card, detail_card, export_card): surface(panel)
         self.report('文件选择窗口内按 Ctrl 或 Shift 多选。重复添加会自动去重；同名输出自动编号。')
         self.poll_timer = root.after(100, self.poll)
+
+    def toggle_options(self):
+        if self.detail_card.winfo_manager():
+            self.detail_card.pack_forget()
+            self.options_button.configure(text='轨道与编曲  ＋')
+        else:
+            self.detail_card.pack(fill='x', before=self.status_label, pady=(0, 12))
+            self.options_button.configure(text='收起设置  －')
 
     def report(self, message, append=False):
         self.log.configure(state='normal')

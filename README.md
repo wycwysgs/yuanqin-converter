@@ -1,31 +1,44 @@
-# 原琴工具箱 3.4.2 · MIDI 转换与游戏演奏
+# 原琴工具箱 3.5.0 · MIDI 转换与游戏演奏
 
 [![tests](https://github.com/wycwysgs/yuanqin-converter/actions/workflows/test.yml/badge.svg)](https://github.com/wycwysgs/yuanqin-converter/actions/workflows/test.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 把 MIDI 批量转换为《原神》乐器可用的 GS2 曲谱，并在同一个程序里管理、试听和演奏。支持 BetterGI 的 YuanQinAssistant，也可使用自带播放器。
 
-**[下载 Windows 版](https://github.com/wycwysgs/yuanqin-converter/releases/latest)** · [详细使用说明](docs/使用说明.txt)
+**[下载 Windows 完整版 ZIP（含曲谱）](https://github.com/wycwysgs/yuanqin-converter/releases/download/v3.5.0/yuanqin-toolbox-with-scores-v3.5.0.zip)** · [使用说明](docs/使用说明.txt) · [更新记录](CHANGELOG.md)
 
-现提供 **[带曲谱完整版 ZIP](https://github.com/wycwysgs/yuanqin-converter/releases/download/v3.4.2/yuanqin-toolbox-with-scores-v3.4.2.zip)** 和 **[独立曲谱包](https://github.com/wycwysgs/yuanqin-converter/releases/download/v3.4.1/yuanqin-scores.zip)**。曲库含 33 个曲目条目，另保留 29 份历史版本，共 62 份不同内容的 GS2；解压完整版后双击程序即可选曲。查看 [全部曲谱与使用方式](scores/README.md)。
+第一次使用只需下载上面的 ZIP。解压到可写文件夹，双击 `原琴工具箱.exe`。内含 [33 首默认曲谱和 29 份历史版本](scores/README.md)，无需安装 Python。
 
-## 3.4.2 稳定性更新
+已有曲库可 [单独下载 EXE](https://github.com/wycwysgs/yuanqin-converter/releases/download/v3.5.0/yuanqin-converter.exe)。关闭旧版，把新程序放在原来的“曲谱”文件夹旁边，保留个人曲谱和备份。
 
-- 同名曲谱用独占创建并重试，避免多个任务争用文件名时转换失败。
-- 失效选曲不会中断其他设置的保存。
-- 普通演奏模式只启动一个实例；重复打开时唤回已有窗口。`--preview` 仍可独立打开。
-- 在创建窗口前声明 DPI 感知，恢复悬浮窗时按所在显示器工作区限制位置。
-- 日志优先保存到 `%LOCALAPPDATA%/YuanQinToolbox/logs/原琴运行日志.txt`，不可写时回退到临时目录。
+## 快速使用
 
-完整更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+1. 启动程序，在 Windows 管理员提示中确认。默认打开悬浮窗。
+2. 搜索曲名，双击试听前 20 秒。勾选 **三排模式** 使用三排，取消勾选切换到两排。
+3. 在原神里使用窗口或无边框模式，打开乐器演奏界面并关闭聊天框。
+4. 点击 **开始演奏**，程序会尝试切回游戏，默认倒计时 3 秒。**F8** 开始、暂停或继续，**F9** 停止。切出游戏会自动暂停。
+5. 要转换自己的 MIDI，点 **工具箱 ↗ → MIDI 转换 → 添加 MIDI → 转换并加入曲库**。需要改曲名、轨道或移调时，先展开 **轨道与编曲**。
 
-## 3.4 版
+## 3.5.0 界面预览
 
-3.4.1 修复极短间隔连续转换时，CSV 记录可能重名导致保存失败的问题。
+点右上角 **迷你** 可收起列表，点 **展开** 恢复。拖动底部滑块把整个窗口的不透明度调到 40%–100%，默认 90%，双击滑块恢复 100%。下次启动会记住位置、不透明度和窗口模式。
 
-- 主窗口和游戏悬浮窗统一为深蓝、青绿色主题，新增音符图标。
-- 曲库、转换队列、导出和演奏设置分区显示；开始与停止按钮更醒目。
-- 主窗口可滚动，悬浮窗保持紧凑布局，支持搜索和选择歌曲。
+![迷你悬浮窗](docs/mini.png)
+
+主窗口和悬浮窗共用搜索结果和选曲。按 **Ctrl+F** 搜索，在搜索框中按回车试听，按 **Esc** 清空搜索。停止演奏后可以用上一首、下一首在结果中切歌。连播从选中曲目开始，按当前列表顺序播放一轮。
+
+![曲库与演奏](docs/screenshot.png)
+
+<details>
+<summary>查看完整悬浮窗和批量转换界面</summary>
+
+![完整悬浮窗](docs/overlay.png)
+
+![批量转换](docs/convert.png)
+
+</details>
+
+以上截图使用预览模式和临时练习曲。
 
 ## 功能
 
@@ -39,14 +52,7 @@
 - **试听与自检**：合成音色试听前 20 秒；“测试琴键 A”倒计时后只发送一次琴键。
 - **设置记忆**：保存曲库、速度、排数、快捷键、转换选项和悬浮窗位置。
 
-## 快速使用
-
-1. 从 [Releases](https://github.com/wycwysgs/yuanqin-converter/releases/latest) 下载 `yuanqin-converter.exe`，双击运行，在 Windows 管理员提示中选择“是”。Windows x64，无需安装 Python。
-2. 打开工具箱，在 **MIDI 转换** 页添加文件，按需调整轨道和编曲，点击 **转换并加入曲库**。
-3. 在曲库或悬浮窗选择歌曲，可先 **试听前20秒**。按乐器勾选或取消 **三排模式**。
-4. 原神使用窗口或无边框模式，打开乐器演奏界面，关闭聊天框。
-5. 点击悬浮窗 **开始 / 继续**，程序请求切回游戏，默认倒计时 3 秒后开始。
-6. 默认 **F8** 开始 / 暂停，**F9** 停止。切出游戏会自动暂停；停止后再次开始会从曲首播放。
+## 曲谱保存位置
 
 “批量安装到助手”可输出到 BetterGI 的曲谱目录，默认：
 
@@ -54,7 +60,7 @@
 C:/Program Files/BetterGI/User/JsScript/YuanQinAssistant/assets/score
 ```
 
-设置保存在 `%LOCALAPPDATA%/YuanQinToolbox/settings.json`。程序旁的 `曲谱` 文件夹存放“转换并加入曲库”的结果。
+设置保存在 `%LOCALAPPDATA%/YuanQinToolbox/settings.json`。程序旁的 `曲谱` 文件夹存放“转换并加入曲库”的结果。建议另外备份个人曲谱，避免助手更新时丢失。
 
 ## 源码运行与打包
 
@@ -115,4 +121,4 @@ python -m unittest discover -s tests -v
 
 ## English
 
-Yuanqin Toolbox is a Windows GUI for batch MIDI-to-GS2 conversion, library management, synthesized preview and Genshin Impact instrument playback. Version 3.4 adds a shared navy/teal interface and a compact topmost player. Choose two or three keyboard rows at playback time. Download the executable or optional score bundle from Releases, or run `python app.py` with Python 3.10+ and mido. The executable requests administrator privileges to match an elevated game. The score collection contains 33 default entries and 29 historical variants, preserving original GS2 contents and attribution. No MIDI source files, personal settings or logs are distributed. The MIT license covers program source code and does not grant rights to the music or scores.
+Yuanqin Toolbox is a Windows GUI for batch MIDI-to-GS2 conversion, library management, synthesized preview and Genshin Impact instrument playback. Version 3.5 adds a two-column library, synchronized search and an adjustable translucent mini player. Choose two or three keyboard rows at playback time. Download the executable or optional score bundle from Releases, or run `python app.py` with Python 3.10+ and mido. The executable requests administrator privileges to match an elevated game. The score collection contains 33 default entries and 29 historical variants, preserving original GS2 contents and attribution. No MIDI source files, personal settings or logs are distributed. The MIT license covers program source code and does not grant rights to the music or scores.

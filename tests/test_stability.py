@@ -69,7 +69,8 @@ class SettingsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             app.settings_path = Path(folder)/'settings.json'
             app.loading_library = False
-            app.preference_variables = lambda: {}
+            app.preference_variables = lambda: dict(opacity=SimpleNamespace(get=lambda: 70),
+                                                    compact=SimpleNamespace(get=lambda: True))
             app.switch_after = SimpleNamespace(get=lambda: True)
             app.player = SimpleNamespace(list=SimpleNamespace(selection=lambda: ('stale',)), paths={}, folders=set())
             app.overlay = SimpleNamespace(window=SimpleNamespace(winfo_x=lambda: 10, winfo_y=lambda: 20))
